@@ -8,6 +8,7 @@ This document outlines how to use the OAI CI framework and gives a quickstart.
 
 - [Configuration-file naming conventions](./conf_files/README.md)
 - [CI framework unit tests](./tests/README.md)
+- [KPI database and dashboards](./kpi-dashboard/README.md)
 
 # Quickstart
 

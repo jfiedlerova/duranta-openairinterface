@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: LicenseRef-CSSL-1.0
+# KPI database and Grafana dashboard; fill it with ../kpi-db-load.sh
+# fixed project name: volumes stay the same wherever this folder is checked out
+name: kpi-dash
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: kpi, POSTGRES_PASSWORD: kpi, POSTGRES_DB: kpi }
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+  grafana:
+    image: grafana/grafana
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+volumes: { pgdata: {}, grafana: {} }

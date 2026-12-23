@@ -1,0 +1,439 @@
+{
+  "uid": "oai-kpi-overview",
+  "title": "OAI KPIs: Overview",
+  "description": "Latest run of every pipeline/XML on a branch, against the median of earlier baseline runs",
+  "tags": [
+    "oai-kpi"
+  ],
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "schemaVersion": 39,
+  "links": [
+    {
+      "title": "OAI KPI dashboards",
+      "type": "dashboards",
+      "tags": [
+        "oai-kpi"
+      ],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "branch",
+        "label": "Runs on",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT branch FROM kpi ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": "develop",
+          "value": "develop"
+        }
+      },
+      {
+        "name": "baseline",
+        "label": "Baseline",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT branch FROM kpi ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": "develop",
+          "value": "develop"
+        }
+      },
+      {
+        "name": "runs",
+        "label": "Baseline runs",
+        "type": "custom",
+        "query": "5,10,20",
+        "current": {
+          "text": "10",
+          "value": "10"
+        }
+      },
+      {
+        "name": "job",
+        "label": "Pipeline",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT job FROM kpi ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "name": "xml",
+        "label": "XML",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT xml FROM kpi WHERE job = ANY (ARRAY[$job]::text[]) ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Latest run per pipeline and XML",
+      "description": "KO: KPIs whose test step failed. worse >10%: KPIs more than 10% worse than the baseline median.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "kpi-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT job, xml, count(*) FILTER (WHERE status = 'KO') AS \"KO\", count(*) FILTER (WHERE regression_pct > 10) AS \"worse >10%\",\n  count(*) AS kpis, max(time) AS \"last run\", left((array_agg(commit ORDER BY time DESC))[1], 8) AS commit\nFROM kpi_latest('$branch', '$baseline', $runs)\nWHERE job = ANY (ARRAY[$job]::text[]) AND xml = ANY (ARRAY[$xml]::text[]) AND $__timeFilter(time)\nGROUP BY job, xml\nORDER BY job, xml"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "xml"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Trends",
+                    "url": "/d/oai-kpi-trends/?${__url_time_range}&var-job=${__data.fields.job:percentencode}&var-xml=${__data.fields.xml:percentencode}&var-branch=$branch"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "KO"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worse >10%"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "xml"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "test"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "metric"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "KPIs: latest vs baseline (worst first)",
+      "description": "worse %: positive means worse than the baseline median (bitrates: lower, everything else: higher). Empty when there is no baseline or it is 0.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "kpi-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT regression_pct AS \"worse %\", status, job, xml, test, metric, ue, value, baseline, unit,\n  baseline_n AS \"baseline runs\", time, left(commit, 8) AS commit, build_url AS build\nFROM kpi_latest('$branch', '$baseline', $runs)\nWHERE job = ANY (ARRAY[$job]::text[]) AND xml = ANY (ARRAY[$xml]::text[]) AND $__timeFilter(time)\nORDER BY regression_pct DESC NULLS LAST, job, xml, test, metric, ue"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worse %"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 5
+                    },
+                    {
+                      "color": "red",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "OK": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "KO": {
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "build"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Jenkins build",
+                    "url": "${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "value"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "baseline"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "test"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Trends",
+                    "url": "/d/oai-kpi-trends/?${__url_time_range}&var-job=${__data.fields.job:percentencode}&var-xml=${__data.fields.xml:percentencode}&var-test=${__data.fields.test:percentencode}&var-metric=${__data.fields.metric:percentencode}&var-branch=All"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "xml"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "test"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "metric"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

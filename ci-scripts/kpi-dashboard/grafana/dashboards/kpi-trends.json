@@ -1,0 +1,257 @@
+{
+  "uid": "oai-kpi-trends",
+  "title": "OAI KPIs: Trends",
+  "description": "KPI history of one pipeline and XML, one graph per selected metric",
+  "tags": [
+    "oai-kpi"
+  ],
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "schemaVersion": 39,
+  "links": [
+    {
+      "title": "OAI KPI dashboards",
+      "type": "dashboards",
+      "tags": [
+        "oai-kpi"
+      ],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "job",
+        "label": "Pipeline",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT job FROM kpi ORDER BY 1",
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "xml",
+        "label": "XML",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT xml FROM kpi WHERE job = '$job' ORDER BY 1",
+        "refresh": 2,
+        "sort": 1
+      },
+      {
+        "name": "branch",
+        "label": "Branch",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT branch FROM kpi WHERE job = '$job' AND xml = '$xml' ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "name": "test",
+        "label": "Test",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT test FROM kpi WHERE job = '$job' AND xml = '$xml' ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "name": "metric",
+        "label": "Metric",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT metric FROM kpi WHERE job = '$job' AND xml = '$xml' AND test = ANY (ARRAY[$test]::text[]) ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "$metric  ($job: $xml)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "kpi-pg"
+      },
+      "repeat": "metric",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "showPoints": "always"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT time, value, concat_ws(' \u00b7 ', test, nullif(ue, ''), branch) AS metric\nFROM kpi\nWHERE metric = '$metric' AND job = '$job' AND xml = '$xml' AND branch = ANY (ARRAY[$branch]::text[]) AND test = ANY (ARRAY[$test]::text[]) AND $__timeFilter(time)\nORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Runs",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "kpi-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 100,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT time, status, test, metric, ue, value, unit, branch, left(commit, 8) AS commit, data->>'build_url' AS build\nFROM kpi\nWHERE metric = ANY (ARRAY[$metric]::text[]) AND job = '$job' AND xml = '$xml' AND branch = ANY (ARRAY[$branch]::text[]) AND test = ANY (ARRAY[$test]::text[]) AND $__timeFilter(time)\nORDER BY time DESC\nLIMIT 1000"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "OK": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "KO": {
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "build"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Jenkins build",
+                    "url": "${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "xml"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "test"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "metric"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

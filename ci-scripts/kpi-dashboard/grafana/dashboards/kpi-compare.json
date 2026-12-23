@@ -1,0 +1,223 @@
+{
+  "uid": "oai-kpi-compare",
+  "title": "OAI KPIs: Compare",
+  "description": "KPIs of two commits side by side, e.g. a merge request against develop",
+  "tags": [
+    "oai-kpi"
+  ],
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "schemaVersion": 39,
+  "links": [
+    {
+      "title": "OAI KPI dashboards",
+      "type": "dashboards",
+      "tags": [
+        "oai-kpi"
+      ],
+      "asDropdown": false,
+      "keepTime": true,
+      "includeVars": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "job",
+        "label": "Pipeline",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT job FROM kpi ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "name": "xml",
+        "label": "XML",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT DISTINCT xml FROM kpi WHERE job = ANY (ARRAY[$job]::text[]) ORDER BY 1",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "name": "a",
+        "label": "A (reference)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT left(commit, 8) || '  ' || branch || '  ' || to_char(max(time), 'YYYY-MM-DD HH24:MI') AS __text,\n  commit || ' ' || branch AS __value\nFROM kpi WHERE job = ANY (ARRAY[$job]::text[]) GROUP BY commit, branch ORDER BY max(time) DESC",
+        "refresh": 2,
+        "sort": 0
+      },
+      {
+        "name": "b",
+        "label": "B (under test)",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "kpi-pg"
+        },
+        "query": "SELECT left(commit, 8) || '  ' || branch || '  ' || to_char(max(time), 'YYYY-MM-DD HH24:MI') AS __text,\n  commit || ' ' || branch AS __value\nFROM kpi WHERE job = ANY (ARRAY[$job]::text[]) GROUP BY commit, branch ORDER BY max(time) DESC",
+        "refresh": 2,
+        "sort": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "B against A (worst first)",
+      "description": "Only XMLs that B ran; an empty B means the KPI is missing there (e.g. step skipped). Values are averaged over all runs of a commit on that branch. worse %: positive means B is worse than A.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "kpi-pg"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 22
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "WITH a AS (SELECT job, xml, test, metric, ue, unit, avg(value) AS v, count(*) AS n\n  FROM kpi WHERE job = ANY (ARRAY[$job]::text[]) AND xml = ANY (ARRAY[$xml]::text[]) AND commit || ' ' || branch = '$a' GROUP BY job, xml, test, metric, ue, unit),\n     b AS (SELECT job, xml, test, metric, ue, unit, avg(value) AS v, count(*) AS n\n  FROM kpi WHERE job = ANY (ARRAY[$job]::text[]) AND xml = ANY (ARRAY[$xml]::text[]) AND commit || ' ' || branch = '$b' GROUP BY job, xml, test, metric, ue, unit)\nSELECT kpi_regression_pct(metric, a.v, b.v) AS \"worse %\", job, xml, test, metric, ue, a.v AS \"A\", b.v AS \"B\", unit,\n  100 * (b.v - a.v) / NULLIF(a.v, 0) AS \"change %\", a.n AS \"A runs\", b.n AS \"B runs\"\nFROM a FULL JOIN b USING (job, xml, test, metric, ue, unit)\nWHERE (job, xml) IN (SELECT job, xml FROM b)\nORDER BY 1 DESC NULLS LAST, job, xml, test, metric, ue"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worse %"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 5
+                    },
+                    {
+                      "color": "red",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "change %"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "xml"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "test"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "metric"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
